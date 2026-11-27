@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="타이머">
+<title>8시간 아날로그 타이머</title>
+<style>
+  :root { --accent: #0f5c2e; --frame: #86bf98; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    background: #f2efe9; color: #23252a; min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", system-ui, sans-serif;
+    display: flex; justify-content: center;
+  }
+  .app { width: 100%; max-width: 440px; padding: 20px 18px 36px; display: flex; flex-direction: column; gap: 18px; }
+  header { text-align: center; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; font-size: 13px; color: #7b7a74; }
+
+  .dial svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 12px 18px rgba(0,0,0,.18)); }
+  #body { fill: var(--frame); transition: fill .25s; }
+  #disc { fill: var(--accent); transition: fill .25s; }
+  #knob { fill: var(--frame); stroke: rgba(255,255,255,.7); stroke-width: 3; transition: fill .25s; }
+  .done-flash #disc { animation: flash 0.8s steps(1) infinite; }
+  @keyframes flash { 50% { opacity: 0; } }
+
+  .readout { text-align: center; }
+  .readout .time { font-size: 46px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .02em; line-height: 1.1; }
+  .readout .label { margin-top: 6px; font-size: 14px; color: #7b7a74; min-height: 20px; }
+
+  section { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  section h2 { margin: 0 0 12px; font-size: 14px; font-weight: 650; color: #55544f; }
+
+  .hours { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .hours button {
+    padding: 14px 0; border-radius: 14px; border: 2px solid #e2ddd0; background: #faf8f3;
+    font: inherit; font-size: 17px; font-weight: 650; color: #33352f; cursor: pointer;
+  }
+  .hours button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .sw {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 8px;
+    background: transparent; border: 2px solid transparent; border-radius: 14px; font: inherit; font-size: 12px; color: #55544f; cursor: pointer;
+  }
+  .sw i { width: 34px; height: 34px; border-radius: 50%; display: block; border: 4px solid; }
+  .sw[aria-pressed="true"] { border-color: #23252a; }
+
+  .row { display: flex; gap: 10px; }
+  .btn {
+    flex: 1; padding: 16px 0; border-radius: 16px; border: 0; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.ghost { background: #e7e2d6; color: #3b3c37; }
+  .btn:active { transform: scale(.98); }
+  [hidden] { display: none !important; }
+  .hint { text-align: center; font-size: 12px; color: #9a988f; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>아날로그 타이머</h1>
+    <p>최대 8시간 · 한 바퀴 = 8시간</p>
+  </header>
+
+  <div class="dial" id="dialWrap">
+    <svg viewBox="0 0 400 400" role="img" aria-label="아날로그 타이머 다이얼">
+      <rect id="body" x="4" y="4" width="392" height="392" rx="54"/>
+      <rect x="20" y="20" width="360" height="360" rx="38" fill="#fff"/>
+      <g id="ticks"></g>
+      <g id="labels" font-family="-apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif" font-size="25" fill="#33352f" text-anchor="middle" dominant-baseline="central"></g>
+      <path id="disc" d=""/>
+      <line id="hand" x1="200" y1="200" x2="200" y2="70" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+      <circle id="knob" cx="200" cy="200" r="20"/>
+      <text x="300" y="352" font-size="12" font-weight="600" fill="#33352f" opacity=".75" text-anchor="middle" letter-spacing="1">8H TIMER</text>
+    </svg>
+  </div>
+
+  <div class="readout">
+    <div class="time" id="time">01:00:00</div>
+    <div class="label" id="label"></div>
+  </div>
+
+  <!-- 설정 화면 -->
+  <div id="setup" style="display:flex;flex-direction:column;gap:14px">
+    <section>
+      <h2>시간 (1시간 단위)</h2>
+      <div class="hours" id="hours"></div>
+    </section>
+    <section>
+      <h2>타이머 색상</h2>
+      <div class="swatches" id="swatches"></div>
+    </section>
+    <button class="btn primary" id="startBtn">시작</button>
+  </div>
+
+  <!-- 실행 화면 -->
+  <div id="run" hidden>
+    <div class="row">
+      <button class="btn ghost" id="resetBtn">처음으로</button>
+      <button class="btn primary" id="toggleBtn">일시정지</button>
+    </div>
+  </div>
+
+  <p class="hint" id="hint">알람 소리를 내려면 화면을 켜 둔 채 이 탭을 열어 두세요.</p>
+</main>
+
+<script>
+(function () {
+  var MAX_H = 8, HOUR = 3600000, TOTAL_MAX = MAX_H * HOUR, KEY = 'atimer-8h-v1';
+  var COLORS = [
+    { id: 'green',  name: '초록',   disc: '#0f5c2e', frame: '#86bf98' },
+    { id: 'red',    name: '빨강',   disc: '#d92b1f', frame: '#f09a90' },
+    { id: 'blue',   name: '파랑',   disc: '#1f5fd1', frame: '#9bbcf0' },
+    { id: 'orange', name: '주황',   disc: '#ef8300', frame: '#f7c98a' },
+    { id: 'purple', name: '보라',   disc: '#7a3fc4', frame: '#c8aeea' },
+    { id: 'pink',   name: '분홍',   disc: '#df3f7c', frame: '#f4b0ca' },
+    { id: 'teal',   name: '청록',   disc: '#0e8a8a', frame: '#93d3d1' },
+    { id: 'gray',   name: '차콜',   disc: '#2c3038', frame: '#b3b8c0' }
+  ];
+
+  var S = { hours: 1, color: 'green', mode: 'setup', endAt: 0, remaining: 0 };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      S.hours = Math.min(MAX_H, Math.max(1, saved.hours | 0 || 1));
+      if (COLORS.some(function (c) { return c.id === saved.color; })) S.color = saved.color;
+      if (saved.mode === 'running' || saved.mode === 'paused' || saved.mode === 'done') {
+        S.mode = saved.mode; S.endAt = +saved.endAt || 0; S.remaining = +saved.remaining || 0;
+      }
+    }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var NS = 'http://www.w3.org/2000/svg';
+  var CX = 200, CY = 200, R = 118;
+
+  // 각도는 12시에서 반시계 방향(Time Timer와 같은 방향)
+  function polar(a, r) { var t = a * Math.PI / 180; return [CX - r * Math.sin(t), CY - r * Math.cos(t)]; }
+  function el(name, attrs) { var n = document.createElementNS(NS, name); for (var k in attrs) n.setAttribute(k, attrs[k]); return n; }
+
+  // 눈금과 숫자 (15분마다 눈금, 1시간마다 숫자)
+  var ticks = $('ticks'), labels = $('labels');
+  for (var i = 0; i < MAX_H * 4; i++) {
+    var a = i * 360 / (MAX_H * 4), major = i % 4 === 0;
+    var p1 = polar(a, major ? 130 : 133), p2 = polar(a, 142);
+    ticks.appendChild(el('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: '#33352f', 'stroke-width': major ? 3 : 1.6, 'stroke-linecap': 'round' }));
+  }
+  for (var h = 0; h < MAX_H; h++) {
+    var lp = polar(h * 360 / MAX_H, 162);
+    var t = el('text', { x: lp[0], y: lp[1] }); t.textContent = h; labels.appendChild(t);
+  }
+
+  function sector(phi) {
+    if (phi <= 0.05) return '';
+    if (phi >= 359.9) return 'M' + CX + ' ' + (CY - R) + ' A' + R + ' ' + R + ' 0 1 0 ' + CX + ' ' + (CY + R) + ' A' + R + ' ' + R + ' 0 1 0 ' + CX + ' ' + (CY - R) + ' Z';
+    var e = polar(phi, R);
+    return 'M' + CX + ' ' + CY + ' L' + CX + ' ' + (CY - R) + ' A' + R + ' ' + R + ' 0 ' + (phi > 180 ? 1 : 0) + ' 0 ' + e[0].toFixed(2) + ' ' + e[1].toFixed(2) + ' Z';
+  }
+
+  function remainingMs() {
+    if (S.mode === 'running') return Math.max(0, S.endAt - Date.now());
+    if (S.mode === 'paused') return S.remaining;
+    if (S.mode === 'done') return 0;
+    return S.hours * HOUR;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmt(ms) {
+    var s = Math.ceil(ms / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
+    return pad(hh) + ':' + pad(mm) + ':' + pad(ss);
+  }
+
+  function render() {
+    var c = COLORS.filter(function (x) { return x.id === S.color; })[0];
+    document.documentElement.style.setProperty('--accent', c.disc);
+    document.documentElement.style.setProperty('--frame', c.frame);
+
+    var ms = remainingMs();
+    var phi = Math.min(360, ms / TOTAL_MAX * 360);
+    $('disc').setAttribute('d', sector(phi));
+    var hp = polar(phi, R + 6);
+    $('hand').setAttribute('x2', hp[0]); $('hand').setAttribute('y2', hp[1]);
+    $('time').textContent = fmt(ms);
+
+    var setup = S.mode === 'setup';
+    $('setup').hidden = !setup; $('run').hidden = setup;
+    $('setup').style.display = setup ? 'flex' : 'none';
+    $('dialWrap').classList.toggle('done-flash', S.mode === 'done');
+    $('toggleBtn').textContent = S.mode === 'running' ? '일시정지' : (S.mode === 'done' ? '확인' : '계속');
+    $('resetBtn').hidden = S.mode === 'done';
+    $('label').textContent =
+      S.mode === 'setup' ? '설정한 시간' :
+      S.mode === 'running' ? '남은 시간' :
+      S.mode === 'paused' ? '일시정지됨' : '시간이 다 됐어요!';
+    document.title = (S.mode === 'running' || S.mode === 'paused') ? fmt(ms) + ' · 타이머' : '8시간 아날로그 타이머';
+
+    Array.prototype.forEach.call($('hours').children, function (b) { b.setAttribute('aria-pressed', String(+b.dataset.h === S.hours)); });
+    Array.prototype.forEach.call($('swatches').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.c === S.color)); });
+  }
+
+  // 설정 UI 만들기
+  for (var k = 1; k <= MAX_H; k++) {
+    var hb = document.createElement('button');
+    hb.type = 'button'; hb.dataset.h = k; hb.textContent = k + '시간';
+    hb.addEventListener('click', function () { S.hours = +this.dataset.h; save(); render(); });
+    $('hours').appendChild(hb);
+  }
+  COLORS.forEach(function (c) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw'; b.dataset.c = c.id;
+    b.innerHTML = '<i style="background:' + c.disc + ';border-color:' + c.frame + '"></i>' + c.name;
+    b.addEventListener('click', function () { S.color = this.dataset.c; save(); render(); });
+    $('swatches').appendChild(b);
+  });
+
+  // 소리
+  var audio = null, alarmTimer = null;
+  function unlockAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!audio && AC) audio = new AC();
+      if (audio && audio.state === 'suspended') audio.resume();
+    } catch (e) {}
+  }
+  function beepOnce(delay) {
+    if (!audio) return;
+    try {
+      var o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + delay;
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      o.connect(g); g.connect(audio.destination); o.start(t0); o.stop(t0 + 0.25);
+    } catch (e) {}
+  }
+  function startAlarm() {
+    stopAlarm();
+    var rounds = 0;
+    function ring() { beepOnce(0); beepOnce(0.3); beepOnce(0.6); if (++rounds >= 20) stopAlarm(); }
+    ring(); alarmTimer = setInterval(ring, 2000);
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
+  }
+  function stopAlarm() { if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; } }
+
+  // 화면 꺼짐 방지(가능한 경우)
+  var lock = null;
+  function wantLock() {
+    try { if (navigator.wakeLock && S.mode === 'running') navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {}); } catch (e) {}
+  }
+  function dropLock() { try { if (lock) { lock.release(); lock = null; } } catch (e) {} }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { wantLock(); tick(); } });
+
+  // 동작
+  function start() {
+    unlockAudio();
+    S.mode = 'running'; S.endAt = Date.now() + S.hours * HOUR; S.remaining = S.hours * HOUR;
+    save(); render(); wantLock();
+  }
+  function toggle() {
+    unlockAudio();
+    if (S.mode === 'running') { S.remaining = Math.max(0, S.endAt - Date.now()); S.mode = 'paused'; dropLock(); }
+    else if (S.mode === 'paused') { S.endAt = Date.now() + S.remaining; S.mode = 'running'; wantLock(); }
+    else if (S.mode === 'done') { stopAlarm(); S.mode = 'setup'; }
+    save(); render();
+  }
+  function reset() { stopAlarm(); dropLock(); S.mode = 'setup'; save(); render(); }
+
+  function tick() {
+    if (S.mode === 'running') {
+      if (S.endAt - Date.now() <= 0) { S.mode = 'done'; dropLock(); save(); startAlarm(); }
+      render();
+    }
+  }
+
+  $('startBtn').addEventListener('click', start);
+  $('toggleBtn').addEventListener('click', toggle);
+  $('resetBtn').addEventListener('click', reset);
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' && S.mode !== 'setup') { e.preventDefault(); toggle(); }
+  });
+
+  setInterval(tick, 250);
+  // 새로고침했을 때 이미 끝난 타이머 처리
+  if (S.mode === 'running' && S.endAt - Date.now() <= 0) { S.mode = 'done'; save(); }
+  render();
+})();
+</script>
+</body>
+</html>
